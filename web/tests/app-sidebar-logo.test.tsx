@@ -424,7 +424,7 @@ describe("App sidebar logo", () => {
   it("hides Compose when the composer reports it is not available", () => {
     globalEditorState.canOpen = false;
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/explore"]}>
         <AppSidebar />
       </MemoryRouter>,
     );
@@ -599,7 +599,7 @@ describe("App sidebar logo", () => {
 
   it("uses a compact scope menu and places views below the calendar", async () => {
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/explore"]}>
         <AppSidebar />
       </MemoryRouter>,
     );
@@ -655,7 +655,7 @@ describe("App sidebar logo", () => {
       return <output data-testid="view-destination">{JSON.stringify({ pathname: location.pathname, state: location.state })}</output>;
     };
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/explore"]}>
         <AppSidebar />
         <LocationProbe />
       </MemoryRouter>,
@@ -669,7 +669,7 @@ describe("App sidebar logo", () => {
   it("uses fixed-density text-only actions for a saved view", async () => {
     authState.memoViews = [{ name: "memoViews/1", title: "testgp" }];
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/explore"]}>
         <AppSidebar />
       </MemoryRouter>,
     );

@@ -7,6 +7,10 @@
 coverage.out
 /.pnpm-store/
 /.worktrees/
+/.tools/
+/.social-qa/
+/dev-data/
+/data/
 
 # Not used by the image build
 /web/

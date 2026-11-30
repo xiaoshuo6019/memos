@@ -1,0 +1,112 @@
+name: Publish Personal Memos Image
+
+on:
+  push:
+    branches: [codex/friends-moments-chat]
+  workflow_dispatch:
+
+concurrency:
+  group: personal-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'xiaoshuo6019/memos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: ./.github/actions/setup-go
+
+      - name: Setup web
+        uses: ./.github/actions/setup-web
+
+      - name: Check frontend
+        working-directory: web
+        run: |
+          pnpm lint
+          pnpm test
+          pnpm release
+
+      - name: Check SQLite storage, server and permissions
+        env:
+          DRIVER: sqlite
+        run: |
+          go test -timeout 15m ./store/...
+          go test -race -timeout 15m ./server/... ./core/...
+
+      - name: Resolve image metadata
+        id: meta
+        shell: bash
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="$(bash scripts/release_version.sh development-version)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=social-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image for runtime verification
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: memos-personal-smoke:local
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=personal-memos
+          cache-to: type=gha,mode=max,scope=personal-memos
+
+      - name: Verify fresh image and private social API
+        run: python3 scripts/social_container_smoke.py --image memos-personal-smoke:local
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish amd64 and arm64 image
+        id: publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: scripts/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:social-preview
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.description=Personal Memos with friends, Moments, direct chat and three-column layout
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=personal-memos
+          cache-to: type=gha,mode=max,scope=personal-memos
+
+      - name: Inspect published image and record deployment reference
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE:$TAG"
+          printf 'Image: %s:%s\nDigest: %s\n' "$IMAGE" "$TAG" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

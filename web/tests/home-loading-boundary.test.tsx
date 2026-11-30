@@ -1,6 +1,12 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
+
+// This suite exercises the original notes panel. The social shell is verified separately.
+vi.mock("@/components/Social/SocialHome", () => ({
+  default: ({ notes }: { notes: React.ReactNode }) => <div data-testid="social-home">{notes}</div>,
+}));
 
 vi.mock("@/hooks/useMemoSuggestions", () => ({
   useMemoSuggestions: () => [{ id: "tag:work" }],
@@ -111,7 +117,11 @@ describe("<Home>", () => {
     state.filterOptions = undefined;
   });
   it("renders the editor and memo cards synchronously without blank placeholders", () => {
-    render(<Home />);
+    render(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByTestId("memo-editor")).toBeInTheDocument();
     expect(screen.getByTestId("memo-view")).toBeInTheDocument();
@@ -125,7 +135,11 @@ describe("<Home>", () => {
 
   it("shows another creator's matching memos without offering an editor", () => {
     state.creatorUsername = "alice";
-    render(<Home />);
+    render(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
     expect(state.listProps).toMatchObject({ contextFilter: 'creator == "users/alice"' });
     expect(state.memoViewProps).toMatchObject({ showCreator: false });
     expect(screen.queryByTestId("memo-editor")).not.toBeInTheDocument();
@@ -133,11 +147,25 @@ describe("<Home>", () => {
 
   it("filters the feed and sets new memo placement to the selected Space", () => {
     state.selectedSpaceName = "spaces/product";
-    render(<Home />);
+    render(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
 
     expect(state.listProps).toMatchObject({ contextFilter: 'space == "spaces/product"' });
     expect(state.editorProps).toMatchObject({
       draft: { scope: "home", space: "spaces/product" },
     });
+  });
+
+  it("keeps Explore on the original memo feed for a signed-in user", () => {
+    render(
+      <MemoryRouter initialEntries={["/explore"]}>
+        <Home />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("memo-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("social-home")).not.toBeInTheDocument();
   });
 });

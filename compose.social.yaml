@@ -1,0 +1,23 @@
+services:
+  memos:
+    image: ghcr.io/xiaoshuo6019/memos:social-preview
+    restart: unless-stopped
+    ports:
+      - "5230:5230"
+    environment:
+      TZ: Asia/Shanghai
+      MEMOS_DATA: /var/opt/memos
+      MEMOS_PORT: "5230"
+    volumes:
+      - ./memos-data:/var/opt/memos
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5230/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

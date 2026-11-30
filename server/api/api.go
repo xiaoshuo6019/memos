@@ -238,12 +238,15 @@ func (s *APIService) NewHandler(ctx context.Context) (http.Handler, error) {
 	// ServeMux wildcards match complete segments only.
 	sseMux := http.NewServeMux()
 	RegisterSSERoutes(sseMux, s.SSEHub, s.Store, s.Secret)
+	socialHandler := s.socialHandler(authorizer)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestPath := r.URL.Path
 		if r.URL.RawPath != "" {
 			requestPath = r.URL.RawPath
 		}
 		switch {
+		case strings.HasPrefix(requestPath, "/api/social/"):
+			socialHandler.ServeHTTP(w, r)
 		case requestPath == "/api/sse" && r.Method == http.MethodGet:
 			sseMux.ServeHTTP(w, r)
 		case strings.HasPrefix(requestPath, "/api/v1/"):

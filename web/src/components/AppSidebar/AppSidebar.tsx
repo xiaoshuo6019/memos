@@ -22,23 +22,19 @@ import { MAP_MEMO_FILTER } from "@/components/MapView/useMapMemos";
 import { MemoDetailSidebar } from "@/components/MemoDetailSidebar";
 import MemoDisplaySettingMenu from "@/components/MemoDisplaySettingMenu";
 import { DEFAULT_SETTING_SECTION, SETTINGS_SECTIONS } from "@/components/Settings/settingSections";
-import StatisticsView from "@/components/StatisticsView";
+import { useIsSocialHome } from "@/components/Social/navigation";
+import SocialNavigation from "@/components/Social/SocialNavigation";
 import { type AttachmentSection, type InboxFilter, useAppSidebar } from "@/contexts/AppSidebarContext";
-import { useAuth } from "@/contexts/AuthContext";
 import { useGlobalMemoEditor } from "@/contexts/GlobalMemoEditorContext";
-import { useInstance } from "@/contexts/InstanceContext";
 import { useSpaceContext } from "@/contexts/SpaceContext";
 import { useAttachmentLibraryStats } from "@/hooks/useAttachmentLibrary";
 import useCurrentUser from "@/hooks/useCurrentUser";
-import { useFilteredMemoStats } from "@/hooks/useFilteredMemoStats";
-import useMediaQuery from "@/hooks/useMediaQuery";
-import { useCommentScopeFilter } from "@/hooks/useMemoFilters";
 import { useNotifications } from "@/hooks/useUserQueries";
-import { combineCELFilters } from "@/lib/cel-filter";
 import { cn } from "@/lib/utils";
 import { collectionNavigationPath, ROUTES } from "@/router/routes";
 import { User_Role, UserNotification_Status } from "@/types/proto/api/user_service_pb";
 import { useTranslate } from "@/utils/i18n";
+import CollectionSidebarContent from "./CollectionSidebarContent";
 import CommonSidebarContent from "./CommonSidebarContent";
 import { getSidebarRouteKind } from "./routes";
 import SidebarAccount from "./SidebarAccount";
@@ -47,7 +43,6 @@ import SidebarSection, { SIDEBAR_SECTION_STACK_CLASSES } from "./SidebarSection"
 import SpaceSwitcher from "./SpaceSwitcher";
 import { HeaderSyncStatus } from "./SyncStatus";
 import { SIDEBAR_NAV_LEADING_SLOT_CLASSES, SIDEBAR_RAIL_CLASSES, sidebarSurfaceVariants } from "./sidebar-layout";
-import TagsSection from "./TagsSection";
 import ViewsSection from "./ViewsSection";
 
 const NewMemoAction = ({ onClick }: { onClick: () => void }) => {
@@ -61,52 +56,6 @@ const NewMemoAction = ({ onClick }: { onClick: () => void }) => {
       />
       <Tooltip.Popup side="bottom">{label}</Tooltip.Popup>
     </Tooltip.Root>
-  );
-};
-
-/** The calendar is its own month view, so its sidebar narrows by view and tag but skips the heatmap. */
-const CollectionSidebarContent = ({
-  context,
-  showStatistics = true,
-  scopeFilter,
-}: {
-  context: "home" | "explore" | "archived";
-  showStatistics?: boolean;
-  /** A page that can only show part of the collection counts that part, so a tag never promises memos the page cannot show. */
-  scopeFilter?: string;
-}) => {
-  const t = useTranslate();
-  const currentUser = useCurrentUser();
-  const { memoFilter, selectedSpaceName, creatorUsername } = useSpaceContext();
-  const md = useMediaQuery("md");
-  const { mobileOpen, setMobileOpen } = useAppSidebar();
-  const { isInitialized: authInitialized } = useAuth();
-  const { isInitialized: instanceInitialized } = useInstance();
-  // User-level collections stay aligned with their unscoped feeds even when a Space is remembered.
-  const isUserLevelCollection = context === "archived";
-  const collectionFilter = isUserLevelCollection ? undefined : memoFilter;
-  // The counts follow the lists: comments are in them only while the viewer includes comments.
-  const commentScopeFilter = useCommentScopeFilter();
-  const statsFilter = combineCELFilters(collectionFilter, scopeFilter, commentScopeFilter);
-  const { statistics, tags } = useFilteredMemoStats({
-    context: context === "archived" ? "archived" : "collection",
-    filter: statsFilter,
-    enabled: authInitialized && instanceInitialized && (md || mobileOpen),
-  });
-
-  const tagStateScope = isUserLevelCollection ? context : `${creatorUsername ?? "all"}${selectedSpaceName ? `:${selectedSpaceName}` : ""}`;
-
-  return (
-    <div className={SIDEBAR_SECTION_STACK_CLASSES}>
-      {showStatistics && (
-        <SidebarSection ariaLabel={t("common.statistics")}>
-          <StatisticsView statisticsData={statistics} onDateSelect={() => setMobileOpen(false)} />
-        </SidebarSection>
-      )}
-      {/* Every collection route narrows the same way: views (yours, so signed-in only), days, tags. */}
-      {currentUser && <ViewsSection />}
-      <TagsSection tagCount={tags} scope={tagStateScope} onSelect={() => setMobileOpen(false)} />
-    </div>
   );
 };
 
@@ -252,7 +201,9 @@ const MemoDetailSidebarContent = () => {
 
 const RouteSidebarContent = () => {
   const location = useLocation();
+  const socialHome = useIsSocialHome();
   const kind = getSidebarRouteKind(location.pathname);
+  if (socialHome) return <SocialNavigation />;
   if (kind === "home" || kind === "archived" || kind === "explore") {
     return <CollectionSidebarContent context={kind} />;
   }
@@ -391,13 +342,14 @@ const GlobalNavigation = () => {
 
 const AppSidebar = ({ className }: { className?: string }) => {
   const { canOpen: canCompose, openEditor } = useGlobalMemoEditor();
+  const socialHome = useIsSocialHome();
   return (
     <aside className={cn("mu-compact flex h-full w-full select-none flex-col bg-mu-canvas text-mu-text-secondary", className)}>
       <div data-sidebar-header className={cn("flex h-13 shrink-0 items-center justify-between gap-2", SIDEBAR_RAIL_CLASSES)}>
         <SpaceSwitcher className="min-w-0" size="header" />
         {canCompose && <NewMemoAction onClick={openEditor} />}
       </div>
-      <GlobalNavigation />
+      {!socialHome && <GlobalNavigation />}
       <div className="mx-3 mt-2 border-t border-mu-line/70" />
       {/* The account row is the scroller's own sticky foot, not a layer over it: the scrollbar stays
           above it and a wheel or drag on the row still scrolls the list. The scroll padding keeps a
