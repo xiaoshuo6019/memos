@@ -5,9 +5,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SocialHome from "@/components/Social/SocialHome";
 import SocialNavigation from "@/components/Social/SocialNavigation";
 import { socialRequest } from "@/components/Social/social-api";
+import { Visibility } from "@/types/proto/api/memo_service_pb";
 
 const state = vi.hoisted(() => ({
   mutate: vi.fn(),
+  createMemo: vi.fn(),
+  memoFilter: undefined as string | undefined,
+  publicMemos: [
+    {
+      name: "memos/public-note",
+      creator: "users/friend",
+      content: "公开笔记也显示在朋友圈",
+      visibility: 2,
+      state: 1,
+      createTime: { seconds: 1700000001n, nanos: 0 },
+    },
+  ],
   wide: true,
   requestedDate: undefined as string | undefined,
   friends: [
@@ -28,6 +41,9 @@ vi.mock("@/hooks/useMediaQuery", () => ({ default: () => state.wide }));
 vi.mock("@/contexts/InstanceContext", () => ({ useInstance: () => ({ generalSetting: { weekStartDayOffset: 0 } }) }));
 vi.mock("@/contexts/AppSidebarContext", () => ({ useAppSidebar: () => ({ setMobileOpen: vi.fn() }) }));
 vi.mock("@/components/AppSidebar/CollectionSidebarContent", () => ({ default: () => <p>笔记日期筛选</p> }));
+vi.mock("@/components/MemoView", () => ({
+  default: ({ memo }: { memo: { content: string } }) => <article data-testid="public-memo">{memo.content}</article>,
+}));
 vi.mock("@/hooks/useCurrentUser", () => ({
   default: () => ({ name: "users/me", username: "me", displayName: "我的小天地", avatarUrl: "", description: "生活里的小事" }),
 }));
@@ -61,6 +77,21 @@ vi.mock("@/components/Social/useSocial", () => ({
   }),
   useSocialAction: () => ({ mutateAsync: state.mutate, isPending: false }),
 }));
+vi.mock("@/hooks/useMemoQueries", () => ({
+  useCreateMemo: () => ({ mutateAsync: state.createMemo, isPending: false }),
+  useInfiniteMemos: (request: { filter?: string }) => {
+    state.memoFilter = request.filter;
+    return {
+      data: { pages: [{ memos: state.publicMemos }] },
+      isPending: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    };
+  },
+}));
 vi.mock("@/components/Social/social-api", () => ({ socialRequest: vi.fn().mockResolvedValue({ ok: true }) }));
 vi.mock("@/lib/toast", () => ({ showErrorToast: vi.fn() }));
 
@@ -79,7 +110,19 @@ describe("private social home", () => {
   beforeEach(() => {
     state.wide = true;
     state.requestedDate = undefined;
+    state.memoFilter = undefined;
+    state.publicMemos = [
+      {
+        name: "memos/public-note",
+        creator: "users/friend",
+        content: "公开笔记也显示在朋友圈",
+        visibility: Visibility.PROTECTED,
+        state: 1,
+        createTime: { seconds: 1700000001n, nanos: 0 },
+      },
+    ];
     state.mutate.mockResolvedValue({ ok: true });
+    state.createMemo.mockResolvedValue({ ok: true });
     vi.mocked(socialRequest).mockResolvedValue({ ok: true });
   });
 
@@ -87,6 +130,9 @@ describe("private social home", () => {
     mount();
     expect(screen.getByRole("heading", { name: "我的小天地" })).toBeInTheDocument();
     expect(screen.getByText("今天的日落很好看")).toBeInTheDocument();
+    expect(screen.getByText("公开笔记也显示在朋友圈")).toBeInTheDocument();
+    expect(state.memoFilter).toContain('visibility in ["PROTECTED"]');
+    expect(state.memoFilter).toContain("parent == null");
     expect(screen.queryByText("原有私有笔记")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "我的笔记" }));
     expect(await screen.findByText("原有私有笔记")).toBeInTheDocument();
@@ -100,14 +146,14 @@ describe("private social home", () => {
     expect(sidebar).toHaveTextContent("按动态发布日期筛选");
     fireEvent.click(screen.getAllByRole("button", { name: "全部日期" })[0]);
     await waitFor(() => expect(state.requestedDate).toBeUndefined());
-    expect(screen.getByRole("textbox", { name: "分享新动态" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "分享新内容" })).toBeInTheDocument();
   });
 
   it("retains the notes panel for existing filtered URLs and allows navigation back to Moments", async () => {
     mount("?filter=displayTime%3A2026-11-29");
     expect(screen.getByText("原有私有笔记")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "朋友圈" }));
-    expect(await screen.findByRole("textbox", { name: "分享新动态" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "分享新内容" })).toBeInTheDocument();
   });
 
   it("opens a date drawer on a narrow screen and closes it after selecting today", async () => {
@@ -121,14 +167,42 @@ describe("private social home", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "日期筛选" })).not.toBeInTheDocument());
   });
 
-  it("publishes a new moment using a client ID, and clears the draft only after success", async () => {
+  it("publishes a friend-only moment from the unified composer", async () => {
     mount();
-    fireEvent.change(screen.getByRole("textbox", { name: "分享新动态" }), { target: { value: "和朋友分享今天" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "分享新内容" }), { target: { value: "和朋友分享今天" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "可见范围" }));
+    const friendsOption = await screen.findByRole("option", { name: "朋友" });
+    fireEvent.pointerDown(friendsOption, { pointerType: "mouse" });
+    fireEvent.click(friendsOption);
     fireEvent.click(screen.getByRole("button", { name: "发布" }));
     await waitFor(() =>
       expect(state.mutate).toHaveBeenCalledWith({ path: "moments", body: { id: expect.any(String), content: "和朋友分享今天" } }),
     );
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "分享新动态" })).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "分享新内容" })).toHaveValue(""));
+  });
+
+  it("saves a private memo by default and creates a protected memo for everyone", async () => {
+    mount();
+    const textbox = screen.getByRole("textbox", { name: "分享新内容" });
+    fireEvent.change(textbox, { target: { value: "只给自己看的记录" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存笔记" }));
+    await waitFor(() =>
+      expect(state.createMemo).toHaveBeenCalledWith({
+        memo: expect.objectContaining({ content: "只给自己看的记录", visibility: Visibility.PRIVATE }),
+      }),
+    );
+
+    fireEvent.change(textbox, { target: { value: "发给本站登录用户的记录" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "可见范围" }));
+    const everyoneOption = await screen.findByRole("option", { name: "所有人" });
+    fireEvent.pointerDown(everyoneOption, { pointerType: "mouse" });
+    fireEvent.click(everyoneOption);
+    fireEvent.click(screen.getByRole("button", { name: "发布" }));
+    await waitFor(() =>
+      expect(state.createMemo).toHaveBeenLastCalledWith({
+        memo: expect.objectContaining({ content: "发给本站登录用户的记录", visibility: Visibility.PROTECTED }),
+      }),
+    );
   });
 
   it("retains a failed private message and reuses its ID when retrying", async () => {

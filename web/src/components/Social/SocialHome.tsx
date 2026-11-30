@@ -1,5 +1,7 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Drawer, Input, Textarea } from "@usememos/ui";
+import { Button, Drawer, Input, Select, Textarea } from "@usememos/ui";
 import {
   ArrowLeftIcon,
   CalendarDaysIcon,
@@ -13,16 +15,23 @@ import {
   Trash2Icon,
   UserPlusIcon,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import CollectionSidebarContent from "@/components/AppSidebar/CollectionSidebarContent";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import MemoDisplaySettingMenu from "@/components/MemoDisplaySettingMenu";
+import MemoView from "@/components/MemoView";
 import UserAvatar from "@/components/UserAvatar";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import useMediaQuery from "@/hooks/useMediaQuery";
-import { getLocalDayTimestampRange } from "@/lib/calendar-utils";
+import { buildMemoFilter } from "@/hooks/useMemoFilters";
+import { useCreateMemo, useInfiniteMemos } from "@/hooks/useMemoQueries";
+import { buildTimestampRangeFilter, getLocalDayTimestampRange } from "@/lib/calendar-utils";
+import { combineCELFilters } from "@/lib/cel-filter";
 import { showErrorToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { State } from "@/types/proto/api/common_pb";
+import { MemoSchema, Visibility } from "@/types/proto/api/memo_service_pb";
 import { getSocialSection, SOCIAL_LABELS, type SocialSection, socialSectionParams } from "./navigation";
 import SocialDateFilter from "./SocialDateFilter";
 import type { Friend, Moment } from "./social-api";
@@ -34,6 +43,8 @@ const timeLabel = (value: number) =>
   new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const displayName = (person: { displayName: string; username: string }) => person.displayName || person.username;
 const report = (error: unknown) => showErrorToast(error instanceof Error ? error.message : "操作失败，请重试。");
+
+type Audience = "everyone" | "friends" | "personal";
 
 function Notice({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
@@ -79,6 +90,7 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
   const wide = useMediaQuery("lg");
   const [dateOpen, setDateOpen] = useState(false);
   const [peer, setPeer] = useState<number>();
+  const notesHeadingRef = useRef<HTMLHeadingElement>(null);
   const friends = useSocialFriends(user?.name ?? "");
   if (!user) return null;
   const account = user.name;
@@ -110,10 +122,10 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
           <div className="social-cover">
             <div className="social-cover-copy">
               <span className="mu-heading">碎碎念</span>
-              <span className="mu-caption">把日常，留给懂你的人。</span>
+              <span className="mu-caption">把日常，留给想分享的人。</span>
             </div>
             <span className="social-cover-label mu-caption">
-              <LockKeyholeIcon className="mu-icon-xs" /> 朋友之间
+              <LockKeyholeIcon className="mu-icon-xs" /> 所有人 · 朋友 · 个人
             </span>
           </div>
           <div className="social-profile-identity">
@@ -126,18 +138,24 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
             <span>{contacts.length} 位好友</span>
             <span className="inline-flex items-center gap-1">
               <LockKeyholeIcon className="mu-icon-xs" />
-              动态仅自己和已通过的好友可见
+              按每条内容选择所有人、朋友或个人
             </span>
           </div>
         </header>
         <div className="social-section-heading">
-          <h2 className="mu-label font-semibold">{SOCIAL_LABELS[section]}</h2>
+          <div className="flex items-center gap-1">
+            <h2 ref={section === "notes" ? notesHeadingRef : undefined} className="mu-label font-semibold">
+              {SOCIAL_LABELS[section]}
+            </h2>
+            {section === "notes" && <MemoDisplaySettingMenu anchor={notesHeadingRef} />}
+          </div>
           {!wide && (
             <Button variant="ghost" size="sm" icon={<CalendarDaysIcon />} onClick={() => setDateOpen(true)}>
               日期筛选
             </Button>
           )}
         </div>
+        <UnifiedComposer account={account} visible={section === "moments" || section === "notes"} />
         {section === "moments" && (
           <>
             {selectedDate && (
@@ -204,6 +222,83 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
   );
 }
 
+function UnifiedComposer({ account, visible }: { account: string; visible: boolean }) {
+  const [content, setContent] = useState("");
+  const [audience, setAudience] = useState<Audience>("personal");
+  const socialAction = useSocialAction(account);
+  const createMemo = useCreateMemo();
+  const attempted = useRef<{ content: string; id: string } | undefined>(undefined);
+  const pending = socialAction.isPending || createMemo.isPending;
+  if (!visible) return null;
+
+  const audienceDescription = {
+    everyone: "保存为公开笔记并显示在朋友圈；本站所有登录用户可见。",
+    friends: "发布到朋友圈；仅已通过的好友可见。",
+    personal: "保存为个人私有笔记；仅自己可见。",
+  }[audience];
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const value = content.trim();
+    if (!value || pending) return;
+    try {
+      if (audience === "friends") {
+        const draft = attempted.current?.content === value ? attempted.current : { id: crypto.randomUUID(), content: value };
+        attempted.current = draft;
+        await socialAction.mutateAsync({ path: "moments", body: draft });
+      } else {
+        await createMemo.mutateAsync({
+          memo: create(MemoSchema, {
+            content: value,
+            state: State.NORMAL,
+            visibility: audience === "everyone" ? Visibility.PROTECTED : Visibility.PRIVATE,
+          }),
+        });
+      }
+      setContent("");
+      attempted.current = undefined;
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  return (
+    <form className="social-composer social-unified-composer bg-mu-surface" onSubmit={submit}>
+      <Textarea
+        aria-label="分享新内容"
+        placeholder="写下想记录或分享的内容…"
+        value={content}
+        onChange={(event) => setContent(event.target.value)}
+        maxLength={audience === "friends" ? 4000 : undefined}
+        rows={3}
+        disabled={pending}
+        className="w-full resize-y"
+      />
+      <div className="social-composer-footer">
+        <div className="social-composer-audience">
+          <Select.Root value={audience} disabled={pending} onValueChange={(value) => value && setAudience(value as Audience)}>
+            <Select.Trigger aria-label="可见范围" className="min-w-32">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Popup>
+              <Select.Item value="everyone">所有人</Select.Item>
+              <Select.Item value="friends">朋友</Select.Item>
+              <Select.Item value="personal">个人</Select.Item>
+            </Select.Popup>
+          </Select.Root>
+          <span className="mu-caption text-mu-text-secondary">{audienceDescription}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {audience === "friends" && <span className="mu-caption text-mu-text-secondary">{content.length}/4000</span>}
+          <Button type="submit" variant="primary" icon={<SendIcon />} disabled={!content.trim()} loading={pending}>
+            {audience === "personal" ? "保存笔记" : "发布"}
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 function Moments({
   account,
   username,
@@ -221,101 +316,97 @@ function Moments({
 }) {
   const query = useSocialMoments(account, true, selectedDate);
   const action = useSocialAction(account);
-  const [content, setContent] = useState("");
   const [deleting, setDeleting] = useState<Moment>();
-  const attempted = useRef<{ content: string; id: string } | undefined>(undefined);
-  const posts = query.isError ? [] : (query.data?.pages.flat() ?? []);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const value = content.trim();
-    if (!value || action.isPending) return;
-    const draft = attempted.current?.content === value ? attempted.current : { id: crypto.randomUUID(), content: value };
-    attempted.current = draft;
-    try {
-      await action.mutateAsync({ path: "moments", body: draft });
-      setContent("");
-      attempted.current = undefined;
-    } catch (error) {
-      report(error);
-    }
-  };
+  const range = selectedDate ? getLocalDayTimestampRange(selectedDate) : undefined;
+  const memoFilter = combineCELFilters(
+    buildMemoFilter({ filters: [], includePinned: false, visibilities: [Visibility.PROTECTED], topLevelOnly: true }),
+    range ? buildTimestampRangeFilter("created_ts", range) : undefined,
+  );
+  const publicMemos = useInfiniteMemos({ filter: memoFilter, orderBy: "create_time desc", pageSize: 20 }, { enabled: true });
+  const moments = query.isError ? [] : (query.data?.pages.flat() ?? []);
+  const memos = publicMemos.isError ? [] : (publicMemos.data?.pages.flatMap((page) => page.memos) ?? []);
+  const posts = useMemo(
+    () =>
+      [
+        ...moments.map((moment) => ({ kind: "moment" as const, createdAt: moment.createdAt, moment })),
+        ...memos.map((memo) => ({
+          kind: "memo" as const,
+          createdAt: memo.createTime ? timestampDate(memo.createTime).getTime() : 0,
+          memo,
+        })),
+      ].sort((a, b) => b.createdAt - a.createdAt),
+    [moments, memos],
+  );
   return (
     <div className="social-moments">
-      <form className="social-composer bg-mu-surface" onSubmit={submit}>
-        <Textarea
-          aria-label="分享新动态"
-          placeholder="今天，有什么想和朋友分享的？"
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          maxLength={4000}
-          rows={3}
-          disabled={action.isPending}
-          className="w-full resize-y"
-        />
-        <div className="social-composer-footer">
-          <span className="inline-flex items-center gap-1.5 mu-caption text-mu-text-secondary">
-            <LockKeyholeIcon className="mu-icon-xs" />
-            仅好友可见
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="mu-caption text-mu-text-secondary">{content.length}/4000</span>
-            <Button type="submit" variant="primary" icon={<SendIcon />} disabled={!content.trim()} loading={action.isPending}>
-              发布
-            </Button>
-          </div>
-        </div>
-      </form>
       <div className="social-feed-heading mu-caption text-mu-text-secondary">
-        <span>朋友的近况</span>
+        <span>朋友圈动态 · 公开笔记对本站登录用户可见</span>
         <Button variant="ghost" size="sm" icon={<UserPlusIcon />} onClick={onAddFriend}>
           添加好友
         </Button>
       </div>
-      {query.isPending ? (
-        <Notice message="正在读取动态…" />
-      ) : query.isError ? (
-        <Notice message="暂时无法读取动态。" onRetry={() => void query.refetch()} />
-      ) : posts.length === 0 ? (
+      {(query.isPending || publicMemos.isPending) && posts.length === 0 ? <Notice message="正在读取动态…" /> : null}
+      {query.isError && <Notice message="暂时无法读取好友动态。" onRetry={() => void query.refetch()} />}
+      {publicMemos.isError && <Notice message="暂时无法读取公开笔记。" onRetry={() => void publicMemos.refetch()} />}
+      {!query.isPending && !publicMemos.isPending && !query.isError && !publicMemos.isError && posts.length === 0 ? (
         <Notice message={selectedDate ? "这一天还没有动态，可以选择其他日期。" : "这里还很安静。写下第一条动态，或邀请朋友加入。"} />
       ) : null}
       <div className="social-feed">
-        {posts.map((post) => (
-          <article key={post.id} className="social-post bg-mu-surface">
-            <UserAvatar name={displayName(post.author)} avatarUrl={post.author.avatarUrl} className="mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate mu-label font-semibold">{displayName(post.author)}</span>
-                <span className="truncate mu-caption text-mu-text-secondary">@{post.author.username}</span>
-              </div>
-              <div className="social-post-body">
-                <Content text={post.content} />
-              </div>
-              <div className="social-post-footer mu-caption text-mu-text-secondary">
-                <time dateTime={new Date(post.createdAt).toISOString()}>{timeLabel(post.createdAt)}</time>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <LockKeyholeIcon className="mu-icon-xs" />
-                  好友可见
-                </span>
-                <div className="ms-auto">
-                  {post.author.username === username ? (
-                    <Button variant="ghost" size="sm" icon={<Trash2Icon />} aria-label="删除动态" onClick={() => setDeleting(post)} />
-                  ) : (
-                    friends.some((friend) => friend.id === post.author.id) && (
-                      <Button variant="ghost" size="sm" icon={<MessageSquareIcon />} onClick={() => onChat(post.author.id)}>
-                        私聊
-                      </Button>
-                    )
-                  )}
+        {posts.map((post) =>
+          post.kind === "memo" ? (
+            <MemoView key={post.memo.name} memo={post.memo} showCreator showVisibility showSpace={false} />
+          ) : (
+            <article key={post.moment.id} className="social-post bg-mu-surface">
+              <UserAvatar name={displayName(post.moment.author)} avatarUrl={post.moment.author.avatarUrl} className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate mu-label font-semibold">{displayName(post.moment.author)}</span>
+                  <span className="truncate mu-caption text-mu-text-secondary">@{post.moment.author.username}</span>
+                </div>
+                <div className="social-post-body">
+                  <Content text={post.moment.content} />
+                </div>
+                <div className="social-post-footer mu-caption text-mu-text-secondary">
+                  <time dateTime={new Date(post.moment.createdAt).toISOString()}>{timeLabel(post.moment.createdAt)}</time>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <LockKeyholeIcon className="mu-icon-xs" />
+                    朋友可见
+                  </span>
+                  <div className="ms-auto">
+                    {post.moment.author.username === username ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Trash2Icon />}
+                        aria-label="删除动态"
+                        onClick={() => setDeleting(post.moment)}
+                      />
+                    ) : (
+                      friends.some((friend) => friend.id === post.moment.author.id) && (
+                        <Button variant="ghost" size="sm" icon={<MessageSquareIcon />} onClick={() => onChat(post.moment.author.id)}>
+                          私聊
+                        </Button>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          ),
+        )}
       </div>
-      {query.hasNextPage && (
+      {(query.hasNextPage || publicMemos.hasNextPage) && (
         <div className="flex justify-center py-5">
-          <Button variant="ghost" icon={<ChevronDownIcon />} loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+          <Button
+            variant="ghost"
+            icon={<ChevronDownIcon />}
+            loading={query.isFetchingNextPage || publicMemos.isFetchingNextPage}
+            onClick={() => {
+              if (query.hasNextPage) void query.fetchNextPage();
+              if (publicMemos.hasNextPage) void publicMemos.fetchNextPage();
+            }}
+          >
             更早的动态
           </Button>
         </div>

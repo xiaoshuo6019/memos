@@ -3,7 +3,7 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 28px;
-  max-width: 1040px;
+  max-width: 1200px;
 }
 .social-section-heading {
   display: flex;
@@ -28,7 +28,8 @@
 }
 @media (min-width: 1024px) {
   .social-layout {
-    grid-template-columns: minmax(0, 1fr) 244px;
+    grid-template-columns: minmax(0, min(760px, calc(100% - 272px))) 244px;
+    justify-content: center;
   }
 }
 .social-profile {
@@ -119,6 +120,15 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 10px;
+}
+.social-composer-audience {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.social-composer-audience > span {
+  min-width: 0;
 }
 .social-feed-heading {
   display: flex;
@@ -297,6 +307,11 @@
   }
   .social-composer {
     padding: 12px;
+  }
+  .social-composer-audience {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
   }
   .social-chat-shell {
     height: calc(100dvh - 90px);
