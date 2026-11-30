@@ -116,19 +116,18 @@ describe("<Home>", () => {
     state.memoViewProps = undefined;
     state.filterOptions = undefined;
   });
-  it("renders the editor and memo cards synchronously without blank placeholders", () => {
+  it("renders memo cards in the social shell without a duplicate notes editor", () => {
     render(
       <MemoryRouter>
         <Home />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId("memo-editor")).toBeInTheDocument();
+    expect(screen.getByTestId("social-home")).toBeInTheDocument();
+    expect(screen.queryByTestId("memo-editor")).not.toBeInTheDocument();
     expect(screen.getByTestId("memo-view")).toBeInTheDocument();
     expect(state.listProps).toMatchObject({ contextFilter: undefined });
-    expect(state.editorProps).toMatchObject({ draft: { scope: "home", space: undefined } });
-    expect(state.editorProps?.autoFocus).toEqual(expect.any(Function));
-    expect(state.editorProps?.suggestions).toEqual([{ id: "tag:work" }]);
+    expect(state.editorProps).toBeUndefined();
     expect(state.filterOptions).not.toHaveProperty("creatorName");
     expect(state.memoViewProps).toMatchObject({ showCreator: true });
   });
@@ -157,6 +156,9 @@ describe("<Home>", () => {
     expect(state.editorProps).toMatchObject({
       draft: { scope: "home", space: "spaces/product" },
     });
+    expect(screen.getByTestId("memo-editor")).toBeInTheDocument();
+    expect(state.editorProps?.autoFocus).toEqual(expect.any(Function));
+    expect(state.editorProps?.suggestions).toEqual([{ id: "tag:work" }]);
   });
 
   it("keeps Explore on the original memo feed for a signed-in user", () => {
