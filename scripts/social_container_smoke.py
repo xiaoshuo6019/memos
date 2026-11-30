@@ -1,6 +1,7 @@
 """Exercise a fresh container using disposable local accounts and a private volume."""
 
 import argparse
+import http.client
 import json
 import secrets
 import subprocess
@@ -59,7 +60,7 @@ def main():
                 with urllib.request.urlopen(base + "/healthz", timeout=2) as response:
                     if response.status == 200:
                         break
-            except (urllib.error.URLError, TimeoutError):
+            except (urllib.error.URLError, OSError, http.client.HTTPException):
                 time.sleep(1)
         else:
             raise AssertionError("Container did not become ready")
