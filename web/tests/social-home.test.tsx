@@ -131,7 +131,6 @@ describe("private social home", () => {
   it("shows the requested profile and moments, while keeping old notes in their own panel", async () => {
     mount();
     expect(screen.getByRole("heading", { name: "我的小天地" })).toBeInTheDocument();
-    expect(screen.getByText("版本 26.11.1-dev.test")).toBeInTheDocument();
     expect(screen.getByText("今天的日落很好看")).toBeInTheDocument();
     expect(screen.getByText("公开笔记也显示在朋友圈")).toBeInTheDocument();
     expect(state.memoFilter).toContain('visibility in ["PROTECTED"]');

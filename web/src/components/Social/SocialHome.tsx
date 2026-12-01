@@ -22,7 +22,6 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import MemoDisplaySettingMenu from "@/components/MemoDisplaySettingMenu";
 import MemoView from "@/components/MemoView";
 import UserAvatar from "@/components/UserAvatar";
-import { useInstance } from "@/contexts/InstanceContext";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { buildMemoFilter } from "@/hooks/useMemoFilters";
@@ -85,7 +84,6 @@ function Content({ text }: { text: string }) {
 
 export default function SocialHome({ notes }: { notes: ReactNode }) {
   const user = useCurrentUser();
-  const { profile } = useInstance();
   const [params, setParams] = useSearchParams();
   const section = getSocialSection(params);
   const rawDate = params.get("momentDate") ?? "";
@@ -139,7 +137,6 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mu-caption text-mu-text-secondary">
             <span>@{user.username}</span>
             <span>{contacts.length} 位好友</span>
-            {profile.version && <span aria-label="当前版本">版本 {profile.version}</span>}
             <span className="inline-flex items-center gap-1">
               <LockKeyholeIcon className="mu-icon-xs" />
               按每条内容选择所有人、朋友或个人

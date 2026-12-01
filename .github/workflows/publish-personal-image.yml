@@ -90,6 +90,8 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.image }}:latest
             ${{ steps.meta.outputs.image }}:social-preview
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -106,7 +108,10 @@ jobs:
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
           TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
           DIGEST: ${{ steps.publish.outputs.digest }}
         run: |
-          docker buildx imagetools inspect "$IMAGE:$TAG"
-          printf 'Image: %s:%s\nDigest: %s\n' "$IMAGE" "$TAG" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          for published_tag in "$TAG" "$VERSION" latest social-preview; do
+            docker buildx imagetools inspect "$IMAGE:$published_tag" >/dev/null
+          done
+          printf 'Image: %s\nTags: %s, %s, latest, social-preview\nDigest: %s\n' "$IMAGE" "$TAG" "$VERSION" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

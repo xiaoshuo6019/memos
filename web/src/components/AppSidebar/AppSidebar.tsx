@@ -26,6 +26,7 @@ import { useIsSocialHome } from "@/components/Social/navigation";
 import SocialNavigation from "@/components/Social/SocialNavigation";
 import { type AttachmentSection, type InboxFilter, useAppSidebar } from "@/contexts/AppSidebarContext";
 import { useGlobalMemoEditor } from "@/contexts/GlobalMemoEditorContext";
+import { useInstance } from "@/contexts/InstanceContext";
 import { useSpaceContext } from "@/contexts/SpaceContext";
 import { useAttachmentLibraryStats } from "@/hooks/useAttachmentLibrary";
 import useCurrentUser from "@/hooks/useCurrentUser";
@@ -342,6 +343,7 @@ const GlobalNavigation = () => {
 
 const AppSidebar = ({ className }: { className?: string }) => {
   const { canOpen: canCompose, openEditor } = useGlobalMemoEditor();
+  const { profile } = useInstance();
   const socialHome = useIsSocialHome();
   return (
     <aside className={cn("mu-compact flex h-full w-full select-none flex-col bg-mu-canvas text-mu-text-secondary", className)}>
@@ -367,6 +369,11 @@ const AppSidebar = ({ className }: { className?: string }) => {
         </div>
         <SidebarAccount />
       </div>
+      {profile.version && (
+        <div data-sidebar-version className={cn("shrink-0 py-2 mu-caption text-mu-text-secondary", SIDEBAR_RAIL_CLASSES)}>
+          版本 {profile.version}
+        </div>
+      )}
     </aside>
   );
 };

@@ -85,7 +85,7 @@ vi.mock("@/contexts/GlobalMemoEditorContext", () => ({
 }));
 
 vi.mock("@/contexts/InstanceContext", () => ({
-  useInstance: () => ({ isInitialized: true }),
+  useInstance: () => ({ isInitialized: true, profile: { version: "26.11.1-dev.test" } }),
 }));
 
 vi.mock("@/contexts/MemoFilterContext", async (importOriginal) => ({
@@ -210,6 +210,20 @@ describe("App sidebar logo", () => {
     filteredStatsHook.mockClear();
     filterState.filters = [];
     tagsSectionHook.mockClear();
+  });
+
+  it("shows the instance version in the lower-left sidebar footer", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppSidebar />
+      </MemoryRouter>,
+    );
+
+    const sidebar = container.querySelector("aside");
+    const version = container.querySelector("[data-sidebar-version]");
+    expect(version).toHaveTextContent("版本 26.11.1-dev.test");
+    expect(version?.closest("[data-sidebar-scroller]")).toBeNull();
+    expect(sidebar?.lastElementChild).toBe(version);
   });
 
   it("preserves creator and filters, excluding map state, when moving between collection pages", () => {

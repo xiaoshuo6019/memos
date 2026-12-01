@@ -1,6 +1,6 @@
 services:
   memos:
-    image: ghcr.io/xiaoshuo6019/memos:social-preview
+    image: ghcr.io/xiaoshuo6019/memos:latest
     restart: unless-stopped
     ports:
       - "5230:5230"
