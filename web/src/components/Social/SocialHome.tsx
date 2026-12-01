@@ -22,6 +22,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import MemoDisplaySettingMenu from "@/components/MemoDisplaySettingMenu";
 import MemoView from "@/components/MemoView";
 import UserAvatar from "@/components/UserAvatar";
+import { useInstance } from "@/contexts/InstanceContext";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { buildMemoFilter } from "@/hooks/useMemoFilters";
@@ -45,6 +46,7 @@ const displayName = (person: { displayName: string; username: string }) => perso
 const report = (error: unknown) => showErrorToast(error instanceof Error ? error.message : "操作失败，请重试。");
 
 type Audience = "everyone" | "friends" | "personal";
+const audienceOptions = { everyone: "所有人", friends: "朋友", personal: "个人" };
 
 function Notice({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
@@ -83,6 +85,7 @@ function Content({ text }: { text: string }) {
 
 export default function SocialHome({ notes }: { notes: ReactNode }) {
   const user = useCurrentUser();
+  const { profile } = useInstance();
   const [params, setParams] = useSearchParams();
   const section = getSocialSection(params);
   const rawDate = params.get("momentDate") ?? "";
@@ -136,6 +139,7 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mu-caption text-mu-text-secondary">
             <span>@{user.username}</span>
             <span>{contacts.length} 位好友</span>
+            {profile.version && <span aria-label="当前版本">版本 {profile.version}</span>}
             <span className="inline-flex items-center gap-1">
               <LockKeyholeIcon className="mu-icon-xs" />
               按每条内容选择所有人、朋友或个人
@@ -276,7 +280,12 @@ function UnifiedComposer({ account, visible }: { account: string; visible: boole
       />
       <div className="social-composer-footer">
         <div className="social-composer-audience">
-          <Select.Root value={audience} disabled={pending} onValueChange={(value) => value && setAudience(value as Audience)}>
+          <Select.Root
+            items={audienceOptions}
+            value={audience}
+            disabled={pending}
+            onValueChange={(value) => value && setAudience(value as Audience)}
+          >
             <Select.Trigger aria-label="可见范围" className="min-w-32">
               <Select.Value />
             </Select.Trigger>
