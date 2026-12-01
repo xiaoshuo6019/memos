@@ -48,10 +48,9 @@ jobs:
         shell: bash
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="$(bash scripts/release_version.sh development-version)"
+          version="26.12.1-dev0.1.1"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=social-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -89,10 +88,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.image }}:latest
-            ${{ steps.meta.outputs.image }}:social-preview
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -107,11 +104,10 @@ jobs:
       - name: Inspect published image and record deployment reference
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
-          TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
           DIGEST: ${{ steps.publish.outputs.digest }}
         run: |
-          for published_tag in "$TAG" "$VERSION" latest social-preview; do
+          for published_tag in "$VERSION" latest; do
             docker buildx imagetools inspect "$IMAGE:$published_tag" >/dev/null
           done
-          printf 'Image: %s\nTags: %s, %s, latest, social-preview\nDigest: %s\n' "$IMAGE" "$TAG" "$VERSION" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Image: %s\nTags: %s, latest\nDigest: %s\n' "$IMAGE" "$VERSION" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
