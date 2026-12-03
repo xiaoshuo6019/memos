@@ -3,13 +3,14 @@ import { useSpaceContext } from "@/contexts/SpaceContext";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { ROUTES, resolveCollectionRoute } from "@/router/routes";
 
-export type SocialSection = "moments" | "chats" | "friends" | "notes";
-export const SOCIAL_LABELS: Record<SocialSection, string> = { moments: "朋友圈", chats: "聊天", friends: "好友", notes: "我的笔记" };
+export type SocialSection = "moments" | "chats" | "notes";
+export const SOCIAL_LABELS: Record<SocialSection, string> = { moments: "朋友圈", chats: "好友与聊天", notes: "我的笔记" };
 
 export function getSocialSection(params: URLSearchParams): SocialSection {
   if (params.get("filter")) return "notes";
   const section = params.get("social");
-  return section === "chats" || section === "friends" || section === "notes" ? section : "moments";
+  if (section === "friends") return "chats";
+  return section === "chats" || section === "notes" ? section : "moments";
 }
 
 export function socialSectionParams(params: URLSearchParams, section: SocialSection) {

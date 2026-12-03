@@ -111,6 +111,19 @@ function mount(section = "") {
 describe("private social home", () => {
   beforeEach(() => {
     state.wide = true;
+    state.friends = [
+      {
+        id: 2,
+        username: "friend",
+        displayName: "朋友小林",
+        avatarUrl: "",
+        status: "ACCEPTED",
+        unread: 2,
+        lastMessage: "周末见",
+        lastMessageAt: 1,
+        incoming: false,
+      },
+    ];
     state.requestedDate = undefined;
     state.memoFilter = undefined;
     state.publicMemos = [
@@ -209,7 +222,7 @@ describe("private social home", () => {
 
   it("retains a failed private message and reuses its ID when retrying", async () => {
     mount("?social=chats");
-    fireEvent.click(screen.getByRole("button", { name: /朋友小林/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^朋友小林/ }));
     const input = await screen.findByRole("textbox", { name: "给 朋友小林 发消息" });
     fireEvent.change(input, { target: { value: "明天一起散步" } });
     state.mutate.mockRejectedValueOnce(new Error("Network unavailable"));
@@ -221,5 +234,49 @@ describe("private social home", () => {
     await waitFor(() => expect(state.mutate).toHaveBeenCalledTimes(2));
     expect(state.mutate.mock.calls[1][0]).toEqual(first);
     await waitFor(() => expect(input).toHaveValue(""));
+  });
+
+  it("opens legacy Friends URLs in the merged page and returns from a conversation to the friend list", async () => {
+    mount("?social=friends");
+    expect(screen.getByRole("heading", { name: "好友与聊天" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "添加好友" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "我的小天地" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "日期筛选" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^朋友小林/ }));
+    expect(await screen.findByRole("textbox", { name: "给 朋友小林 发消息" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回好友列表" }));
+    expect(screen.queryByRole("textbox", { name: "给 朋友小林 发消息" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^朋友小林/ })).toBeInTheDocument();
+  });
+
+  it("adds friends and accepts incoming requests without leaving the merged page", async () => {
+    state.friends.push({
+      id: 3,
+      username: "newfriend",
+      displayName: "朋友小雨",
+      avatarUrl: "",
+      status: "REQUESTED",
+      unread: 0,
+      lastMessage: "",
+      lastMessageAt: 0,
+      incoming: true,
+    });
+    mount("?social=chats");
+    fireEvent.change(screen.getByRole("textbox", { name: "添加好友" }), { target: { value: " newfriend " } });
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    await waitFor(() => expect(state.mutate).toHaveBeenCalledWith({ path: "friends", body: { username: "newfriend" } }));
+    expect(await screen.findByText("申请已发送，请等待对方通过。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "通过" }));
+    await waitFor(() => expect(state.mutate).toHaveBeenCalledWith({ path: "friends/3/accept", method: undefined }));
+    expect(screen.getByRole("heading", { name: "好友与聊天" })).toBeInTheDocument();
+  });
+
+  it("keeps one friends-and-chat link and removes duplicate account destinations from the sidebar", () => {
+    mount("?social=chats");
+    expect(screen.getAllByRole("link", { name: /好友与聊天/ })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "好友" })).not.toBeInTheDocument();
+    for (const name of ["收件箱", "归档笔记", "设置"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
   });
 });

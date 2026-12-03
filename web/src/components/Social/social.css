@@ -178,35 +178,47 @@
   border: 1px solid var(--mu-line);
   border-radius: 9px;
 }
+.social-messaging {
+  container-type: inline-size;
+}
 .social-chat-shell {
-  display: flex;
-  height: min(660px, 76dvh);
-  min-height: 400px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: calc(100dvh - 144px);
+  min-height: 360px;
   border: 1px solid var(--mu-line);
   border-radius: 10px;
   overflow: hidden;
 }
 .social-chat-contacts {
-  width: 210px;
-  flex-shrink: 0;
-  border-inline-end: 1px solid var(--mu-line);
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.social-chat-list-title {
+.social-chat-management {
+  padding: 16px;
+}
+.social-chat-contacts .social-contact-row {
+  gap: 6px;
+  padding: 10px;
+  flex-wrap: wrap;
+}
+.social-chat-contact-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 61px;
-  padding: 12px 14px;
+  gap: 4px;
   border-bottom: 1px solid var(--mu-line);
 }
 .social-chat-contact {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 9px;
   padding: 14px 10px;
   border: 1px solid transparent;
-  border-bottom-color: var(--mu-line);
   width: 100%;
   cursor: pointer;
 }
@@ -214,10 +226,31 @@
   background: var(--mu-well);
 }
 .social-chat-conversation {
-  display: flex;
-  flex: 1;
+  display: none;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+.social-chat-selected .social-chat-contacts {
+  display: none;
+}
+.social-chat-selected .social-chat-conversation {
+  display: flex;
+}
+@container (min-width: 700px) {
+  .social-chat-shell {
+    grid-template-columns: clamp(280px, 30%, 380px) minmax(0, 1fr);
+  }
+  .social-chat-shell .social-chat-contacts {
+    display: block;
+    border-inline-end: 1px solid var(--mu-line);
+  }
+  .social-chat-shell .social-chat-conversation {
+    display: flex;
+  }
+  .social-chat-back {
+    display: none;
+  }
 }
 .social-chat-empty {
   height: 100%;
@@ -275,9 +308,6 @@
   border-top: 1px solid var(--mu-line);
 }
 @media (max-width: 767px) {
-  .social-home:has(.social-chat-selected) .social-profile {
-    display: none;
-  }
   .social-profile {
     padding-bottom: 19px;
   }
@@ -310,23 +340,6 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;
-  }
-  .social-chat-shell {
-    height: calc(100dvh - 90px);
-    min-height: 400px;
-  }
-  .social-chat-contacts {
-    width: 100%;
-    border: 0;
-  }
-  .social-chat-conversation {
-    display: none;
-  }
-  .social-chat-selected .social-chat-contacts {
-    display: none;
-  }
-  .social-chat-selected .social-chat-conversation {
-    display: flex;
   }
   .social-message-list {
     padding-inline: 12px;

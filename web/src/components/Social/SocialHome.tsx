@@ -102,6 +102,26 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
     setPeer(id);
     selectSection("chats");
   };
+  if (section === "chats") {
+    return (
+      <section className="social-messaging w-full text-mu-text">
+        <div className="social-section-heading">
+          <h1 className="mu-label font-semibold">{SOCIAL_LABELS.chats}</h1>
+          <span className="mu-caption text-mu-text-secondary">{contacts.length} 位好友</span>
+        </div>
+        <FriendsAndChats
+          account={account}
+          friends={contacts}
+          requests={requests}
+          loading={friends.isPending}
+          error={friends.isError}
+          onRetry={() => void friends.refetch()}
+          peer={peer}
+          onPeer={setPeer}
+        />
+      </section>
+    );
+  }
   const selectDate = (date?: string) => {
     const next = socialSectionParams(params, "moments");
     if (date) next.set("momentDate", date);
@@ -171,38 +191,11 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
               account={account}
               username={user.username}
               onChat={openChat}
-              onAddFriend={() => selectSection("friends")}
+              onAddFriend={() => selectSection("chats")}
               friends={contacts}
               selectedDate={selectedDate}
             />
           </>
-        )}
-        {section === "chats" && (
-          <>
-            {friends.isError ? (
-              <Notice message="暂时无法读取聊天列表。" onRetry={() => void friends.refetch()} />
-            ) : (
-              <Chats
-                account={account}
-                contacts={contacts}
-                loading={friends.isPending}
-                peer={peer}
-                onPeer={setPeer}
-                onAddFriend={() => selectSection("friends")}
-              />
-            )}
-          </>
-        )}
-        {section === "friends" && (
-          <Friends
-            account={account}
-            friends={contacts}
-            requests={requests}
-            loading={friends.isPending}
-            error={friends.isError}
-            onRetry={() => void friends.refetch()}
-            onChat={openChat}
-          />
         )}
         {section === "notes" && notes}
       </div>
@@ -438,14 +431,15 @@ function Moments({
   );
 }
 
-function Friends({
+function FriendsAndChats({
   account,
   friends,
   requests,
   loading,
   error,
   onRetry,
-  onChat,
+  peer,
+  onPeer,
 }: {
   account: string;
   friends: Friend[];
@@ -453,9 +447,11 @@ function Friends({
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  onChat: (id: number) => void;
+  peer?: number;
+  onPeer: (peer?: number) => void;
 }) {
   const action = useSocialAction(account);
+  const selected = error ? undefined : friends.find((friend) => friend.id === peer);
   const [username, setUsername] = useState("");
   const [sent, setSent] = useState(false);
   const [removing, setRemoving] = useState<Friend>();
@@ -478,91 +474,117 @@ function Friends({
     }
   };
   return (
-    <div className="space-y-5">
-      <form onSubmit={request} className="social-composer bg-mu-surface">
-        <label htmlFor="social-friend-name" className="mu-label font-medium">
-          添加好友
-        </label>
-        <p className="my-2 mu-caption text-mu-text-secondary">输入同一服务器上的用户名，对方通过后即可聊天、互看动态。</p>
-        <div className="flex gap-2">
-          <Input
-            id="social-friend-name"
-            value={username}
-            onChange={(event) => {
-              setUsername(event.target.value);
-              setSent(false);
-            }}
-            placeholder="朋友的用户名"
-            maxLength={128}
-            autoComplete="off"
-            className="min-w-0 flex-1"
-          />
-          <Button variant="primary" type="submit" icon={<PlusIcon />} loading={action.isPending} disabled={!username.trim()}>
-            添加
-          </Button>
-        </div>
-        {sent && (
-          <p role="status" className="mt-2 mu-caption text-mu-text-secondary">
-            申请已发送，请等待对方通过。
-          </p>
-        )}
-      </form>
-      {loading ? <Notice message="正在读取好友…" /> : error ? <Notice message="暂时无法读取好友。" onRetry={onRetry} /> : null}
-      {requests.length > 0 && (
-        <section>
-          <h2 className="mb-2 mu-label font-semibold">好友申请</h2>
-          <div className="social-contact-list">
-            {requests.map((friend) => (
-              <div key={friend.id} className="social-contact-row bg-mu-surface">
-                <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate mu-label">{displayName(friend)}</p>
-                  <p className="mu-caption text-mu-text-secondary">{friend.incoming ? "想添加你为好友" : "等待对方通过"}</p>
-                </div>
-                {friend.incoming && (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<CheckIcon />}
-                    disabled={action.isPending}
-                    onClick={() => void act(`friends/${friend.id}/accept`)}
-                  >
-                    通过
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => void act(`friends/${friend.id}`, "DELETE")}>
-                  {friend.incoming ? "拒绝" : "撤回"}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      <section>
-        <h2 className="mb-2 mu-label font-semibold">我的好友 · {friends.length}</h2>
-        {!loading && !error && friends.length === 0 && <Notice message="还没有好友。先添加一个认识的人吧。" />}
-        <div className="social-contact-list">
-          {friends.map((friend) => (
-            <div key={friend.id} className="social-contact-row bg-mu-surface">
-              <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate mu-label">{displayName(friend)}</p>
-                <p className="truncate mu-caption text-mu-text-secondary">@{friend.username}</p>
-              </div>
-              <Button variant="ghost" size="sm" icon={<MessageCircleIcon />} onClick={() => onChat(friend.id)}>
-                聊天
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={`移除好友 ${displayName(friend)}`}
-                icon={<Trash2Icon />}
-                onClick={() => setRemoving(friend)}
+    <div className={cn("social-chat-shell bg-mu-surface", selected && "social-chat-selected")}>
+      <aside className="social-chat-contacts" aria-label="好友列表">
+        <div className="social-chat-management space-y-5">
+          <form onSubmit={request} className="social-friend-compose">
+            <label htmlFor="social-friend-name" className="mu-label font-medium">
+              添加好友
+            </label>
+            <p className="my-2 mu-caption text-mu-text-secondary">输入同一服务器上的用户名，对方通过后即可聊天、互看动态。</p>
+            <div className="flex gap-2">
+              <Input
+                id="social-friend-name"
+                value={username}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setSent(false);
+                }}
+                placeholder="朋友的用户名"
+                maxLength={128}
+                autoComplete="off"
+                className="min-w-0 flex-1"
               />
+              <Button variant="primary" type="submit" icon={<PlusIcon />} loading={action.isPending} disabled={!username.trim()}>
+                添加
+              </Button>
             </div>
-          ))}
+            {sent && (
+              <p role="status" className="mt-2 mu-caption text-mu-text-secondary">
+                申请已发送，请等待对方通过。
+              </p>
+            )}
+          </form>
+          {loading ? <Notice message="正在读取好友…" /> : error ? <Notice message="暂时无法读取好友。" onRetry={onRetry} /> : null}
+          {requests.length > 0 && (
+            <section>
+              <h2 className="mb-2 mu-label font-semibold">好友申请</h2>
+              <div className="social-contact-list">
+                {requests.map((friend) => (
+                  <div key={friend.id} className="social-contact-row bg-mu-surface">
+                    <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate mu-label">{displayName(friend)}</p>
+                      <p className="mu-caption text-mu-text-secondary">{friend.incoming ? "想添加你为好友" : "等待对方通过"}</p>
+                    </div>
+                    {friend.incoming && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon={<CheckIcon />}
+                        disabled={action.isPending}
+                        onClick={() => void act(`friends/${friend.id}/accept`)}
+                      >
+                        通过
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={action.isPending}
+                      onClick={() => void act(`friends/${friend.id}`, "DELETE")}
+                    >
+                      {friend.incoming ? "拒绝" : "撤回"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          <section>
+            <h2 className="mb-2 mu-label font-semibold">我的好友 · {friends.length}</h2>
+            {!loading && !error && friends.length === 0 && <Notice message="还没有好友。先添加一个认识的人吧。" />}
+            <div className="social-contact-list">
+              {(!error && !loading ? friends : []).map((friend) => (
+                <div key={friend.id} className="social-chat-contact-row">
+                  <button
+                    type="button"
+                    className={cn("social-chat-contact mu-focus", selected?.id === friend.id && "bg-mu-well")}
+                    onClick={() => onPeer(friend.id)}
+                    aria-pressed={selected?.id === friend.id}
+                  >
+                    <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
+                    <span className="min-w-0 flex-1 text-start">
+                      <span className="block truncate mu-label">{displayName(friend)}</span>
+                      <span className="block truncate mu-caption text-mu-text-secondary">
+                        {friend.lastMessage || `@${friend.username}`}
+                      </span>
+                    </span>
+                    {friend.unread > 0 && <span className="social-counter">{friend.unread > 99 ? "99+" : friend.unread}</span>}
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`移除好友 ${displayName(friend)}`}
+                    icon={<Trash2Icon />}
+                    onClick={() => setRemoving(friend)}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
-      </section>
+      </aside>
+      <div className="social-chat-conversation">
+        {selected ? (
+          <Conversation key={`${account}-${selected.id}`} account={account} friend={selected} onBack={() => onPeer(undefined)} />
+        ) : (
+          <div className="social-chat-empty text-mu-text-secondary">
+            <MessageCircleIcon className="size-9" />
+            <p className="mu-body">{friends.length > 0 ? "选一位朋友，聊聊今天。" : "添加好友后，就能在这里开始聊天。"}</p>
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(undefined)}
@@ -580,62 +602,6 @@ function Friends({
           }
         }}
       />
-    </div>
-  );
-}
-
-function Chats({
-  account,
-  contacts,
-  loading,
-  peer,
-  onPeer,
-  onAddFriend,
-}: {
-  account: string;
-  contacts: Friend[];
-  loading: boolean;
-  peer?: number;
-  onPeer: (peer?: number) => void;
-  onAddFriend: () => void;
-}) {
-  const selected = contacts.find((friend) => friend.id === peer);
-  return (
-    <div className={cn("social-chat-shell bg-mu-surface", selected && "social-chat-selected")}>
-      <aside className="social-chat-contacts" aria-label="聊天列表">
-        <div className="social-chat-list-title">
-          <h2 className="mu-label font-semibold">聊天</h2>
-          <Button size="sm" variant="ghost" icon={<UserPlusIcon />} aria-label="添加好友" onClick={onAddFriend} />
-        </div>
-        {loading && <Notice message="正在读取…" />}
-        {!loading && contacts.length === 0 && <Notice message="添加好友后，就能开始聊天。" />}
-        {contacts.map((friend) => (
-          <button
-            key={friend.id}
-            type="button"
-            className={cn("social-chat-contact mu-focus", peer === friend.id && "bg-mu-well")}
-            onClick={() => onPeer(friend.id)}
-            aria-pressed={peer === friend.id}
-          >
-            <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
-            <span className="min-w-0 flex-1 text-start">
-              <span className="block truncate mu-label">{displayName(friend)}</span>
-              <span className="block truncate mu-caption text-mu-text-secondary">{friend.lastMessage || "打个招呼吧"}</span>
-            </span>
-            {friend.unread > 0 && <span className="social-counter">{friend.unread > 99 ? "99+" : friend.unread}</span>}
-          </button>
-        ))}
-      </aside>
-      <div className="social-chat-conversation">
-        {selected ? (
-          <Conversation key={`${account}-${selected.id}`} account={account} friend={selected} onBack={() => onPeer(undefined)} />
-        ) : (
-          <div className="social-chat-empty text-mu-text-secondary">
-            <MessageCircleIcon className="size-9" />
-            <p className="mu-body">选一位朋友，聊聊今天。</p>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -697,7 +663,14 @@ function Conversation({ account, friend, onBack }: { account: string; friend: Fr
   return (
     <>
       <header className="social-conversation-header">
-        <Button size="sm" variant="ghost" icon={<ArrowLeftIcon />} onClick={onBack} aria-label="返回聊天列表" className="md:hidden" />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<ArrowLeftIcon />}
+          onClick={onBack}
+          aria-label="返回好友列表"
+          className="social-chat-back"
+        />
         <UserAvatar name={displayName(friend)} avatarUrl={friend.avatarUrl} />
         <div className="min-w-0 flex-1">
           <p className="truncate mu-label font-semibold">{displayName(friend)}</p>
