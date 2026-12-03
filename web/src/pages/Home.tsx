@@ -19,7 +19,7 @@ import { State } from "@/types/proto/api/common_pb";
 import { Memo } from "@/types/proto/api/memo_service_pb";
 import { useTranslate } from "@/utils/i18n";
 
-const MemoHome = ({ hideComposer = false }: { hideComposer?: boolean }) => {
+const MemoHome = ({ social = false }: { social?: boolean }) => {
   const user = useCurrentUser();
   const suggestions = useMemoSuggestions();
   const t = useTranslate();
@@ -52,6 +52,7 @@ const MemoHome = ({ hideComposer = false }: { hideComposer?: boolean }) => {
       <WelcomeGuideDialog open={welcomeGuide.open} onOpenChange={welcomeGuide.onOpenChange} />
       <NewMemoProvider>
         <PagedMemoList
+          responsive={social}
           renderer={(memo: Memo, { compact }) => (
             <MemoView
               key={getMemoKey(memo)}
@@ -77,7 +78,7 @@ const MemoHome = ({ hideComposer = false }: { hideComposer?: boolean }) => {
             />
           }
           renderLeading={({ useGrid }) => {
-            if (hideComposer || !isUserSettingsInitialized || !canComposeInScope) return null;
+            if (social || !isUserSettingsInitialized || !canComposeInScope) return null;
 
             return (
               <MemoEditor
@@ -106,7 +107,7 @@ const Home = () => {
     resolveCollectionRoute(pathname).pathname === ROUTES.HOME &&
     !selectedSpaceName &&
     (!creatorUsername || creatorUsername === user.username);
-  return socialHome ? <SocialHome key={user.name} notes={<MemoHome hideComposer />} /> : <MemoHome />;
+  return socialHome ? <SocialHome key={user.name} notes={<MemoHome social />} /> : <MemoHome />;
 };
 
 export default Home;

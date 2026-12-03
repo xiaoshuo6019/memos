@@ -148,7 +148,7 @@ export default function SocialHome({ notes }: { notes: ReactNode }) {
             <h2 ref={section === "notes" ? notesHeadingRef : undefined} className="mu-label font-semibold">
               {SOCIAL_LABELS[section]}
             </h2>
-            {section === "notes" && <MemoDisplaySettingMenu anchor={notesHeadingRef} />}
+            {section === "notes" && <MemoDisplaySettingMenu anchor={notesHeadingRef} responsive />}
           </div>
           {!wide && (
             <Button variant="ghost" size="sm" icon={<CalendarDaysIcon />} onClick={() => setDateOpen(true)}>

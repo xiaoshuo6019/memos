@@ -54,6 +54,8 @@ const Loader = ({ count = 3 }: { count?: number }) => {
 
 interface Props {
   renderer: (memo: Memo, options: { compact: boolean }) => ReactElement;
+  /** Fill the available width; automatic layout uses at most three columns. */
+  responsive?: boolean;
   listSort?: (list: Memo[]) => Memo[];
   state?: State;
   orderBy?: string;
@@ -158,7 +160,9 @@ const PagedMemoList = (props: Props) => {
   const { isUserSettingsInitialized } = useAuth();
   const { filters, memoView, removeFilter, setFilters, setMemoView } = useMemoFilterContext();
   const { setQuickFindOpen } = useAppSidebar();
-  const { maxColumns, fullWidth } = useView();
+  const view = useView();
+  const maxColumns = props.responsive && view.maxColumns === 0 ? 3 : view.maxColumns;
+  const fullWidth = props.responsive || view.fullWidth;
   const { compactMode, includeComments } = useDevicePreferences();
   // A memo's comment preview collapses to one row while the list holds the comments themselves.
   const estimateHeight = useCallback(

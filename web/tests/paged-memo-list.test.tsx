@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PagedMemoList from "@/components/PagedMemoList";
 import type { Memo } from "@/types/proto/api/memo_service_pb";
 
-const view = vi.hoisted(() => ({ maxColumns: 1 as 0 | 1 | 2 | 3, compactMode: false }));
+const view = vi.hoisted(() => ({ maxColumns: 1 as 0 | 1 | 2 | 3, compactMode: false, fullWidth: false }));
 const feed = vi.hoisted(() => ({
   memos: [] as unknown[],
   hasNextPage: false,
@@ -87,12 +87,13 @@ const memo = { name: "memos/1", content: "hello", updateTime: undefined } as unk
 
 const renderList = (
   renderer: (memo: Memo, options: { compact: boolean }) => React.ReactElement = () => <div />,
-  options: { leading?: React.ReactNode; emptyState?: React.ReactNode } = {},
+  options: { leading?: React.ReactNode; emptyState?: React.ReactNode; responsive?: boolean } = {},
 ) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PagedMemoList
         renderer={renderer}
+        responsive={options.responsive}
         renderLeading={options.leading ? () => options.leading : undefined}
         emptyState={options.emptyState}
       />
@@ -103,6 +104,7 @@ describe("<PagedMemoList>", () => {
   beforeEach(() => {
     view.maxColumns = 1;
     view.compactMode = false;
+    view.fullWidth = false;
     feed.memos = [];
     feed.hasNextPage = false;
     feed.isLoading = false;
@@ -312,6 +314,49 @@ describe("<PagedMemoList>", () => {
     } finally {
       widthSpy.mockRestore();
     }
+  });
+
+  describe("responsive note widths", () => {
+    const renderCards = () => {
+      feed.memos = Array.from({ length: 6 }, (_, index) => ({ ...memo, name: `memos/${index}` }));
+      return renderList((m) => <div key={m.name} data-testid="note" />, { responsive: true });
+    };
+
+    it.each([1, 2, 3] as const)("fills the feed width when %i columns are selected, even with a saved narrow preference", (columns) => {
+      view.maxColumns = columns;
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1328);
+      const { container } = renderCards();
+
+      expect(container.querySelector(".max-w-2xl")).toBeNull();
+      if (columns > 1) {
+        const width = Math.floor((1328 - 12 * (columns - 1)) / columns);
+        const cards = screen.getAllByTestId("note").map((note) => note.parentElement as HTMLElement);
+        expect(cards.every((card) => card.style.width === `${width}px`)).toBe(true);
+        const x = (card: HTMLElement) => Number.parseFloat(card.style.transform.slice("translate3d(".length));
+        expect(x(cards[0])).toBeLessThanOrEqual(1);
+        expect(x(cards[columns - 1]) + width).toBeGreaterThanOrEqual(1327);
+      }
+    });
+
+    it.each([
+      [531, 1],
+      [532, 2],
+      [803, 2],
+      [804, 3],
+      [2000, 3],
+    ])("uses %i px to fit columns, with automatic layout capped at %i", (width, columns) => {
+      view.maxColumns = 0;
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+      renderCards();
+
+      const cards = screen.getAllByTestId("note").map((note) => note.parentElement as HTMLElement);
+      if (columns === 1) {
+        expect(cards.every((card) => !card.classList.contains("absolute"))).toBe(true);
+      } else {
+        expect(new Set(cards.map((card) => card.style.transform.split(",")[0])).size).toBe(columns);
+        expect(cards.every((card) => card.style.width === `${Math.floor((width - 12 * (columns - 1)) / columns)}px`)).toBe(true);
+      }
+    });
   });
 
   describe("compact policy", () => {

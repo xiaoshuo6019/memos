@@ -7,6 +7,7 @@ import { useTranslate } from "@/utils/i18n";
 
 interface Props {
   anchor?: RefObject<HTMLElement | null>;
+  responsive?: boolean;
 }
 
 // Keyed by the context's canonical value list, so adding a column option forces an icon and
@@ -19,7 +20,7 @@ const LAYOUT_OPTIONS: Record<MemoMaxColumns, { icon: LucideIcon; key: "layout-li
   0: { icon: InfinityIcon, key: "layout-auto" },
 };
 
-function MemoDisplaySettingsContent() {
+function MemoDisplaySettingsContent({ responsive = false }: Pick<Props, "responsive">) {
   const t = useTranslate();
   const { orderByTimeAsc, timeBasis, fullWidth, maxColumns, setTimeBasis, setOrderByTimeAsc, setFullWidth, setMaxColumns } = useView();
   const fullWidthLocked = maxColumns == 0;
@@ -50,19 +51,24 @@ function MemoDisplaySettingsContent() {
                   </Toggle>
                 }
               />
-              <Tooltip.Popup>{t(`memo.${key}-description`, { n: value })}</Tooltip.Popup>
+              <Tooltip.Popup>
+                {responsive && value === 0 ? t("memo.layout-columns-description", { n: 3 }) : t(`memo.${key}-description`, { n: value })}
+              </Tooltip.Popup>
             </Tooltip.Root>
           );
         })}
       </ToggleGroup>
 
-      {/* Full width belongs to the layout above it. The Auto layout fills the width itself, so the
-          locked switch says why; the label alone names the option otherwise. */}
-      <Field.Root orientation="horizontal" size="md">
-        <Field.Label>{t("memo.full-width")}</Field.Label>
-        {fullWidthLocked && <Field.Description className="w-0 min-w-full text-pretty">{t("memo.full-width-auto-hint")}</Field.Description>}
-        <Switch checked={fullWidthLocked || fullWidth} onCheckedChange={setFullWidth} disabled={fullWidthLocked} />
-      </Field.Root>
+      {/* Responsive feeds always fill their composer width. Other feeds keep the reading-width preference. */}
+      {!responsive && (
+        <Field.Root orientation="horizontal" size="md">
+          <Field.Label>{t("memo.full-width")}</Field.Label>
+          {fullWidthLocked && (
+            <Field.Description className="w-0 min-w-full text-pretty">{t("memo.full-width-auto-hint")}</Field.Description>
+          )}
+          <Switch checked={fullWidthLocked || fullWidth} onCheckedChange={setFullWidth} disabled={fullWidthLocked} />
+        </Field.Root>
+      )}
 
       <Separator />
 
@@ -103,7 +109,7 @@ function MemoDisplaySettingsContent() {
   );
 }
 
-function MemoDisplaySettingMenu({ anchor }: Props) {
+function MemoDisplaySettingMenu({ anchor, responsive }: Props) {
   const t = useTranslate();
   const label = `${t("common.timeline")} · ${t("memo.view-options")}`;
 
@@ -127,7 +133,7 @@ function MemoDisplaySettingMenu({ anchor }: Props) {
       </Tooltip.Root>
       {/* Grows to fit long translations such as "Automatisch" instead of truncating them; the full-width group then shares the room from its labels' natural widths. */}
       <Popover.Popup anchor={anchor} align="start" aria-label={label} className="w-max min-w-(--mu-popover-width)">
-        <MemoDisplaySettingsContent />
+        <MemoDisplaySettingsContent responsive={responsive} />
       </Popover.Popup>
     </Popover.Root>
   );

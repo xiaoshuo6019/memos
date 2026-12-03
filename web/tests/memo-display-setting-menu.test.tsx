@@ -81,6 +81,22 @@ describe("MemoDisplaySettingMenu", () => {
     expect(screen.getByText("memo.full-width-auto-hint")).toBeInTheDocument();
   });
 
+  it("keeps column choices in a responsive feed without offering a narrow width", () => {
+    localStorage.setItem("memos-view-setting", JSON.stringify({ fullWidth: false, maxColumns: 2 }));
+    render(
+      <ViewProvider>
+        <MemoDisplaySettingMenu responsive />
+      </ViewProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Timeline · View options" }));
+
+    expect(screen.getByRole("button", { name: "2 columns" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("switch", { name: "memo.full-width" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
+    expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    expect(JSON.parse(localStorage.getItem("memos-view-setting") ?? "{}")).toMatchObject({ maxColumns: 0, fullWidth: false });
+  });
+
   it("opens only from the arrow, not the adjacent Timeline link", () => {
     render(
       <ViewProvider>
