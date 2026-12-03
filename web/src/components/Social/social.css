@@ -3,7 +3,6 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 28px;
-  max-width: 1200px;
 }
 .social-section-heading {
   display: flex;
@@ -28,8 +27,7 @@
 }
 @media (min-width: 1024px) {
   .social-layout {
-    grid-template-columns: minmax(0, min(760px, calc(100% - 272px))) 244px;
-    justify-content: center;
+    grid-template-columns: minmax(0, 1fr) 244px;
   }
 }
 .social-profile {
